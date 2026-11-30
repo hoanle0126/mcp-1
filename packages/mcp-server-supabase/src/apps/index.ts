@@ -11,6 +11,11 @@ import {
   isSpecType,
   type ServerContext,
 } from '@modelcontextprotocol/server';
+import {
+  CREATE_BRANCH_UI_URI,
+  CREATE_PROJECT_UI_URI,
+  SHOW_ISSUES_UI_URI,
+} from '../resources/app-resources.js';
 
 /**
  * Whether this request gets MCP Apps: the flag is on and the client advertises
@@ -46,3 +51,21 @@ export const DASHBOARD_URL_META_KEY = 'supabase.com/dashboardUrl';
  * `_meta` to the model, so the model reads only the result's `content`.
  */
 export const VIEW_DATA_META_KEY = 'supabase.com/view';
+
+/** Tool result `_meta` key with the server-minted view instance ID for telemetry joins. */
+export const VIEW_INSTANCE_ID_META_KEY = 'supabase.com/viewInstanceId';
+
+/** Canonical view names shared by backend logs and frontend events. */
+export type McpAppView = 'issues' | 'create_project' | 'create_branch';
+
+export type McpAppTrigger = 'agent' | 'ui_refresh';
+
+const MCP_APP_VIEW_BY_URI: Readonly<Record<string, McpAppView>> = {
+  [SHOW_ISSUES_UI_URI]: 'issues',
+  [CREATE_PROJECT_UI_URI]: 'create_project',
+  [CREATE_BRANCH_UI_URI]: 'create_branch',
+};
+
+export function getMcpAppViewForUri(uri: unknown): McpAppView | undefined {
+  return typeof uri === 'string' ? MCP_APP_VIEW_BY_URI[uri] : undefined;
+}

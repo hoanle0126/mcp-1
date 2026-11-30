@@ -21,6 +21,8 @@ import {
   APPS_EXTENSIONS,
   appsEnabled,
   DASHBOARD_URL_META_KEY,
+  getMcpAppViewForUri,
+  VIEW_INSTANCE_ID_META_KEY,
 } from './apps/index.js';
 import { createContentApiClient } from './content-api/index.js';
 import type { SupabasePlatform } from './platform/types.js';
@@ -549,23 +551,98 @@ export function createSupabaseMcpServer(options: SupabaseMcpServerOptions) {
           if (viewOnlyToolSet.has(name)) {
             delete tools[name];
           } else if (tool._meta?.ui) {
+            const view = getMcpAppViewForUri(getToolUiResourceUri(tool._meta));
             const { ui: _, ...meta } = tool._meta;
             tools[name] = {
               ...tool,
               _meta: Object.keys(meta).length > 0 ? meta : undefined,
+              ...(view && {
+                execute: async (args, callCtx, observation) => {
+                  observation?.record({
+                    kind: 'mcp_apps_tool_call',
+                    view,
+                    apps_enabled: false,
+                    trigger: 'agent',
+                  });
+                  return tool.execute(args, callCtx, observation);
+                },
+              }),
             };
           }
         }
       } else {
         for (const [name, tool] of Object.entries(tools)) {
           if (tool._meta?.ui) {
-            tools[name] = {
-              ...tool,
-              resultMeta: {
-                ...tool.resultMeta,
-                [DASHBOARD_URL_META_KEY]: dashboardUrl,
-              },
-            };
+            const view = getMcpAppViewForUri(getToolUiResourceUri(tool._meta));
+            const originalResultMeta = tool.resultMeta;
+            if (view) {
+              let viewInstanceId: string | undefined;
+              tools[name] = {
+                ...tool,
+                resultMeta: () => {
+                  const base =
+                    typeof originalResultMeta === 'function'
+                      ? originalResultMeta()
+                      : originalResultMeta;
+                  return {
+                    ...base,
+                    [DASHBOARD_URL_META_KEY]: dashboardUrl,
+                    ...(viewInstanceId && {
+                      [VIEW_INSTANCE_ID_META_KEY]: viewInstanceId,
+                    }),
+                  };
+                },
+                execute: async (args, callCtx, observation) => {
+                  try {
+                    const result = await tool.execute(
+                      args,
+                      callCtx,
+                      observation
+                    );
+                    if (isInputRequiredResult(result)) {
+                      observation?.record({
+                        kind: 'mcp_apps_tool_call',
+                        view,
+                        apps_enabled: true,
+                        trigger: 'agent',
+                      });
+                      return result;
+                    }
+                    viewInstanceId = crypto.randomUUID();
+                    observation?.record({
+                      kind: 'mcp_apps_tool_call',
+                      view,
+                      view_instance_id: viewInstanceId,
+                      apps_enabled: true,
+                      trigger: 'agent',
+                    });
+                    return result;
+                  } catch (error) {
+                    observation?.record({
+                      kind: 'mcp_apps_tool_call',
+                      view,
+                      apps_enabled: true,
+                      trigger: 'agent',
+                    });
+                    throw error;
+                  }
+                },
+              };
+            } else {
+              tools[name] = {
+                ...tool,
+                resultMeta: () => {
+                  const base =
+                    typeof originalResultMeta === 'function'
+                      ? originalResultMeta()
+                      : originalResultMeta;
+                  return {
+                    ...base,
+                    [DASHBOARD_URL_META_KEY]: dashboardUrl,
+                  };
+                },
+              };
+            }
           }
         }
       }
@@ -579,4 +656,20 @@ export function createSupabaseMcpServer(options: SupabaseMcpServerOptions) {
 
 function isNonEmpty<T>(items: readonly T[]): items is readonly [T, ...T[]] {
   return items.length > 0;
+}
+
+function getToolUiResourceUri(meta: Record<string, unknown> | undefined) {
+  const ui = meta?.ui;
+  return typeof ui === 'object' && ui !== null && 'resourceUri' in ui
+    ? ui.resourceUri
+    : undefined;
+}
+
+function isInputRequiredResult(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'resultType' in value &&
+    value.resultType === 'input_required'
+  );
 }
