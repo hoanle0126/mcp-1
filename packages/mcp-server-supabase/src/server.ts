@@ -1,7 +1,10 @@
+import { RESOURCE_URI_META_KEY } from '@modelcontextprotocol/ext-apps/server';
 import {
   CLIENT_INFO_META_KEY,
   createRequestStateCodec,
   type Implementation,
+  isCallToolResult,
+  isInputRequiredResult,
   isSpecType,
   type ServerContext,
 } from '@modelcontextprotocol/server';
@@ -550,9 +553,16 @@ export function createSupabaseMcpServer(options: SupabaseMcpServerOptions) {
           // neither listed nor callable.
           if (viewOnlyToolSet.has(name)) {
             delete tools[name];
-          } else if (tool._meta?.ui) {
+          } else if (
+            tool._meta?.ui ||
+            getToolUiResourceUri(tool._meta) !== undefined
+          ) {
             const view = getMcpAppViewForUri(getToolUiResourceUri(tool._meta));
-            const { ui: _, ...meta } = tool._meta;
+            const {
+              ui: _ui,
+              [RESOURCE_URI_META_KEY]: _uri,
+              ...meta
+            } = tool._meta ?? {};
             tools[name] = {
               ...tool,
               _meta: Object.keys(meta).length > 0 ? meta : undefined,
@@ -572,18 +582,23 @@ export function createSupabaseMcpServer(options: SupabaseMcpServerOptions) {
         }
       } else {
         for (const [name, tool] of Object.entries(tools)) {
-          if (tool._meta?.ui) {
+          if (
+            tool._meta?.ui ||
+            getToolUiResourceUri(tool._meta) !== undefined
+          ) {
             const view = getMcpAppViewForUri(getToolUiResourceUri(tool._meta));
             const originalResultMeta = tool.resultMeta;
             if (view) {
-              let viewInstanceId: string | undefined;
+              const viewInstanceIds = new WeakMap<ServerContext, string>();
               tools[name] = {
                 ...tool,
-                resultMeta: () => {
+                resultMeta: (result, callCtx) => {
                   const base =
                     typeof originalResultMeta === 'function'
-                      ? originalResultMeta()
+                      ? originalResultMeta(result, callCtx)
                       : originalResultMeta;
+                  const viewInstanceId = viewInstanceIds.get(callCtx);
+                  viewInstanceIds.delete(callCtx);
                   return {
                     ...base,
                     [DASHBOARD_URL_META_KEY]: dashboardUrl,
@@ -599,7 +614,10 @@ export function createSupabaseMcpServer(options: SupabaseMcpServerOptions) {
                       callCtx,
                       observation
                     );
-                    if (isInputRequiredResult(result)) {
+                    if (
+                      isInputRequiredResult(result) ||
+                      (isCallToolResult(result) && result.isError)
+                    ) {
                       observation?.record({
                         kind: 'mcp_apps_tool_call',
                         view,
@@ -608,7 +626,8 @@ export function createSupabaseMcpServer(options: SupabaseMcpServerOptions) {
                       });
                       return result;
                     }
-                    viewInstanceId = crypto.randomUUID();
+                    const viewInstanceId = crypto.randomUUID();
+                    viewInstanceIds.set(callCtx, viewInstanceId);
                     observation?.record({
                       kind: 'mcp_apps_tool_call',
                       view,
@@ -631,10 +650,10 @@ export function createSupabaseMcpServer(options: SupabaseMcpServerOptions) {
             } else {
               tools[name] = {
                 ...tool,
-                resultMeta: () => {
+                resultMeta: (result, callCtx) => {
                   const base =
                     typeof originalResultMeta === 'function'
-                      ? originalResultMeta()
+                      ? originalResultMeta(result, callCtx)
                       : originalResultMeta;
                   return {
                     ...base,
@@ -660,16 +679,8 @@ function isNonEmpty<T>(items: readonly T[]): items is readonly [T, ...T[]] {
 
 function getToolUiResourceUri(meta: Record<string, unknown> | undefined) {
   const ui = meta?.ui;
-  return typeof ui === 'object' && ui !== null && 'resourceUri' in ui
-    ? ui.resourceUri
-    : undefined;
-}
-
-function isInputRequiredResult(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'resultType' in value &&
-    value.resultType === 'input_required'
-  );
+  if (typeof ui === 'object' && ui !== null && 'resourceUri' in ui) {
+    return ui.resourceUri;
+  }
+  return meta?.[RESOURCE_URI_META_KEY];
 }
