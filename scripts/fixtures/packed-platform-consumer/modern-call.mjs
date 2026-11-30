@@ -36,6 +36,12 @@ const issuance = {
   mode: 'form',
   reason: 'initial',
 };
+const createProjectAppFact = {
+  kind: 'mcp_apps_tool_call',
+  view: 'create_project',
+  apps_enabled: false,
+  trigger: 'agent',
+};
 
 // CJS calls this same scenario with its require()-loaded constructor. The SDK
 // transport stays fetch-in-process: no listener, credentials or backend.
@@ -162,7 +168,11 @@ export async function runConsumer(createHandler = createSupabaseMcpHandler) {
     assert.ok(first.inputRequests?.confirm_cost);
     assert.equal(typeof first.requestState, 'string');
     assert.equal(creates, 0);
-    assert.deepEqual(scopes[1].facts, [decision, issuance]);
+    assert.deepEqual(scopes[1].facts, [
+      createProjectAppFact,
+      decision,
+      issuance,
+    ]);
     assert.equal(scopes[1].ends[0].result, 'input_required');
     const accepted = await resume(first);
     assert.equal(accepted.isError, undefined);
