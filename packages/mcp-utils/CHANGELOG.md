@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/supabase/mcp/compare/mcp-utils-v0.11.1...mcp-utils-v0.12.0) (2026-12-01)
+
+
+### Features
+
+* **mcp-apps:** add the show-issues view ([#636](https://github.com/supabase/mcp/issues/636)) ([a603b3a](https://github.com/supabase/mcp/commit/a603b3a867fe7ef8ab5428b296110ca1d011912b))
+
 ## [0.11.1](https://github.com/supabase/mcp/compare/mcp-utils-v0.11.0...mcp-utils-v0.11.1) (2026-11-26)
 
 

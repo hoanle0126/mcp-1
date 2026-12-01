@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/supabase/mcp/compare/mcp-server-supabase-v0.21.0...mcp-server-supabase-v0.22.0) (2026-12-01)
+
+
+### Features
+
+* **mcp-apps:** add the show-issues view ([#636](https://github.com/supabase/mcp/issues/636)) ([a603b3a](https://github.com/supabase/mcp/commit/a603b3a867fe7ef8ab5428b296110ca1d011912b))
+
+
+### Bug Fixes
+
+* **mcp-server-supabase:** accept us-west-2 in create_project region ([#639](https://github.com/supabase/mcp/issues/639)) ([86bba25](https://github.com/supabase/mcp/commit/86bba25869260d7139027e26ba60834f823ef852))
+
 ## [0.21.0](https://github.com/supabase/mcp/compare/mcp-server-supabase-v0.20.0...mcp-server-supabase-v0.21.0) (2026-11-26)
 
 
