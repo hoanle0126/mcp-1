@@ -51,6 +51,11 @@
       "types": "./dist/platform/api-platform.d.ts",
       "import": "./dist/platform/api-platform.js",
       "default": "./dist/platform/api-platform.cjs"
+    },
+    "./apps-telemetry": {
+      "types": "./dist/apps/telemetry.d.ts",
+      "import": "./dist/apps/telemetry.js",
+      "default": "./dist/apps/telemetry.cjs"
     }
   },
   "dependencies": {

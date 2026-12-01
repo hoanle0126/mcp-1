@@ -12,6 +12,7 @@ import { resource, type Resource } from '@supabase/mcp-utils';
 import createBranchHtml from '@supabase/mcp-ui/create-branch.html';
 import createProjectHtml from '@supabase/mcp-ui/create-project.html';
 import showIssuesHtml from '@supabase/mcp-ui/show-issues.html';
+import type { McpAppsTelemetry } from '../apps/telemetry.js';
 import type { FeatureGroup } from '../types.js';
 
 export const CREATE_PROJECT_UI_URI = 'ui://supabase/create-project';
@@ -26,46 +27,58 @@ export const OPENAI_UI_META = {
   availableDisplayModes: ['inline'],
 };
 
-const VIEW_META: { ui: McpUiResourceMeta; 'openai/ui': object } = {
-  ui: {
-    // Views are fully inlined and make no network requests.
-    csp: { connectDomains: [], resourceDomains: [] },
-    // Views blend into the conversation instead of sitting in a host frame.
-    prefersBorder: false,
-    // Views let the user copy connection details.
-    permissions: { clipboardWrite: {} },
-  },
-  'openai/ui': OPENAI_UI_META,
-};
+type ViewMeta = { ui: McpUiResourceMeta; 'openai/ui': object };
+
+function viewMeta(telemetry: McpAppsTelemetry.Config | undefined): ViewMeta {
+  return {
+    ui: {
+      // Views are fully inlined. Their only network requests are product
+      // events, sent to the PostHog host when the embedder configured one.
+      csp: {
+        connectDomains: telemetry ? [telemetry.posthogHost] : [],
+        resourceDomains: [],
+      },
+      // Views blend into the conversation instead of sitting in a host frame.
+      prefersBorder: false,
+      // Views let the user copy connection details.
+      permissions: { clipboardWrite: {} },
+    },
+    'openai/ui': OPENAI_UI_META,
+  };
+}
 
 function appResource(
   uri: string,
   name: string,
   description: string,
-  html: string
+  html: string,
+  meta: ViewMeta
 ): Resource {
   return resource(uri, {
     name,
     description,
     mimeType: RESOURCE_MIME_TYPE,
-    _meta: VIEW_META,
+    _meta: meta,
     // Hosts read `_meta` from the content first, so send it here too.
     read: async () => ({
       uri,
       mimeType: RESOURCE_MIME_TYPE,
       text: html,
-      _meta: VIEW_META,
+      _meta: meta,
     }),
   });
 }
 
 /**
  * The views, each with the feature group of the tool it belongs to. With
- * `enabledFeatures`, only the views of those groups, as with the tools.
+ * `enabledFeatures`, only the views of those groups, as with the tools. With
+ * `telemetry` (already normalised), the views may connect to its host.
  */
 export function getAppResources(
-  enabledFeatures?: ReadonlySet<string>
+  enabledFeatures?: ReadonlySet<string>,
+  telemetry?: McpAppsTelemetry.Config
 ): Resource[] {
+  const meta = viewMeta(telemetry);
   const views: [FeatureGroup, Resource][] = [
     [
       'account',
@@ -73,7 +86,8 @@ export function getAppResources(
         CREATE_PROJECT_UI_URI,
         'Create project view',
         'Live provisioning progress for the create_project tool.',
-        createProjectHtml
+        createProjectHtml,
+        meta
       ),
     ],
     [
@@ -82,7 +96,8 @@ export function getAppResources(
         CREATE_BRANCH_UI_URI,
         'Create branch view',
         'Live setup progress for the create_branch tool.',
-        createBranchHtml
+        createBranchHtml,
+        meta
       ),
     ],
     [
@@ -91,7 +106,8 @@ export function getAppResources(
         SHOW_ISSUES_UI_URI,
         'Issues view',
         "A project's security, performance and health issues for the show_issues tool.",
-        showIssuesHtml
+        showIssuesHtml,
+        meta
       ),
     ],
   ];
